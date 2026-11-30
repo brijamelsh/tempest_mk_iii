@@ -358,6 +358,12 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}a{color:inherit}
 .cloud-strip [hidden]{display:none !important;}
 @media(max-width:740px){.cloud-strip{align-items:stretch}.cloud-login{width:100%}.cloud-login>span,.cloud-login input{width:100%;max-width:none}.cloud-session{width:100%}}
 @media print{.cloud-strip{display:none!important}}
+
+.cloud-login #cloudSignIn{gap:8px;align-items:center}
+.cloud-login input{min-width:145px;max-width:205px}
+.cloud-login input[type=password]{max-width:190px}
+.cloud-session .cloud-user{font-weight:750;color:#f1d6a0}
+@media(max-width:740px){.cloud-login input,.cloud-login input[type=password]{max-width:none}}
 </style>
 </head>
 <body>
@@ -376,7 +382,7 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}a{color:inherit}
     <span class="cloud-orb" aria-hidden="true">◉</span>
     <div><strong>Shared Expedition Record</strong><span id="cloudStatus" data-tone="warn" role="status" aria-live="polite">Preparing group synchronization…</span></div>
   </div>
-  <form class="cloud-login" id="cloudLoginForm"><span id="cloudSignIn"><label class="sr-only" for="cloudEmail">Your approved crew email</label><input type="email" id="cloudEmail" autocomplete="email" placeholder="Your approved crew email" required /><button class="btn" type="submit">Email sign-in link</button></span></form>
+  <form class="cloud-login" id="cloudLoginForm"><span id="cloudSignIn"><label class="sr-only" for="cloudUsername">Crew username</label><input type="text" id="cloudUsername" autocomplete="username" spellcheck="false" placeholder="Username" maxlength="32" required /><label class="sr-only" for="cloudPassword">Password</label><input type="password" id="cloudPassword" autocomplete="current-password" placeholder="Password" required /><button class="btn gold" type="submit">Sign in</button></span></form>
   <div class="cloud-session" id="cloudSessionButtons" hidden>
     <span id="cloudUser" class="cloud-user"></span>
     <button id="cloudRefresh" class="btn" type="button" title="Reload the group record">↻ Refresh</button>
@@ -387,7 +393,7 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}a{color:inherit}
     <strong>Concurrent changes require review.</strong>
     <span id="cloudConflictText">Another player saved newer changes.</span>
     <button class="btn" id="cloudUseShared" type="button">Load latest shared</button>
-    <button class="btn" id="cloudKeepMine" type="button">Replace shared with my changes</button>
+    <button class="btn" id="cloudKeepMine" type="button" hidden>Replace shared with my changes</button>
   </div>
 </section>
 <div class="layout">
@@ -820,7 +826,7 @@ window.TempestApp = {
   }
 };
 </script>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js" defer></script>
+
 <script src="cloud-config.js" defer></script>
 <script src="cloud-sync.js" defer></script>
 </body>
