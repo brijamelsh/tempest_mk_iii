@@ -84,6 +84,13 @@
         delete el.dataset.tempestGuestLocked;
       }
     }
+    const importButton = $('import');
+    if (importButton) {
+      if(!token && !importButton.disabled) {importButton.disabled=true;importButton.dataset.tempestGuestLocked='1';}
+      if(token && importButton.dataset.tempestGuestLocked==='1') {
+        importButton.disabled=false;delete importButton.dataset.tempestGuestLocked;
+      }
+    }
     document.body.classList.toggle('tempest-viewer', !token);
   }
   async function request(action, params={}) {
@@ -159,7 +166,7 @@
         if (revision !== null && rev !== revision) setConflict('The live ship record changed during your edit');
         return;
       }
-      if (token && !options.force && isEditing()) {queuedRefresh=true;return;}
+      if (token && !options.force && isEditing()) return;
       if (!normalizeDoc(data.document)) {
         revision=rev;syncedDoc=null;ready=false;dirty=false;
         display(token?'Shared record not initialized · Admin can create it':'Public view · waiting for crew to initialize','warn');
