@@ -16,6 +16,11 @@
   const passwordField = $('cloudPassword');
   const app = window.TempestApp;
   const endpoint = String(cfg.url || '').replace(/\/$/, '') + '/functions/v1/tempest-crew-auth';
+  const readEndpoint = String(cfg.url || '').replace(/\/$/, '') + '/rest/v1/tempest_ship_state?select=document%2Crevision%2Cupdated_at&id=eq.1';
+  const realtime = configured && window.supabase?.createClient
+    ? window.supabase.createClient(cfg.url.replace(/\/$/, ''), cfg.publishableKey,
+      {auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}})
+    : null;
   const TOKEN_KEY = 'tempest-mk3-crew-session';
   const clone = obj => JSON.parse(JSON.stringify(obj));
   const serialize = obj => JSON.stringify(obj);
@@ -33,6 +38,10 @@
   let debounceId = null;
   let pollingId = null;
   let lastPollAt = 0;
+  let realtimeChannel = null;
+  let refreshing = false;
+  let queuedRefresh = false;
+  let liveSubscribed = false;
 
   function display(message, tone='neutral') {
     status.textContent = message;
@@ -50,6 +59,32 @@
     initializeButton.hidden = !(token && profile?.role === 'admin' && !ready && revision !== null && syncedDoc === null);
     $('cloudKeepMine').hidden = profile?.role !== 'admin';
     conflictBox.hidden = !blocked;
+    applyReadOnlyMode();
+  }
+
+  // Anonymous guests can inspect the full manifest and sort/filter it, but cannot alter ship state.
+  const allowedGuestControls = new Set(['crewSearch','teamFilter','statusFilter','crewSortField','crewSortDirection']);
+  function applyReadOnlyMode() {
+    const controls = document.querySelectorAll(
+      '#ship button, #ship input, #ship select, #ship textarea,'+
+      '#modules button, #modules input, #modules select, #modules textarea,'+
+      '#crew button, #crew input, #crew select, #crew textarea,'+
+      '#supplies button, #supplies input, #supplies select, #supplies textarea,'+
+      '#log button, #log input, #log select, #log textarea'
+    );
+    for(const el of controls) {
+      const guestAllowed = allowedGuestControls.has(el.id)
+        || el.matches('[data-sort-field],.crew-expand')
+        || !!el.closest('.crew-expand');
+      if (!token && !guestAllowed && !el.disabled) {
+        el.disabled = true;
+        el.dataset.tempestGuestLocked = '1';
+      } else if (token && el.dataset.tempestGuestLocked === '1') {
+        el.disabled = false;
+        delete el.dataset.tempestGuestLocked;
+      }
+    }
+    document.body.classList.toggle('tempest-viewer', !token);
   }
   async function request(action, params={}) {
     const response = await fetch(endpoint, {
@@ -100,20 +135,34 @@
     clearTimeout(debounceId);
     debounceId = setTimeout(() => {void pushChanges();},800);
   }
-  async function getServerRecord() {return (await request('read',{token})).record;}
+  async function getServerRecord() {
+    const response = await fetch(readEndpoint,{
+      method:'GET',cache:'no-store',
+      headers:{'apikey':cfg.publishableKey,'Accept':'application/json'}
+    });
+    if (!response.ok) throw new Error('Public ship record unavailable ('+response.status+')');
+    const rows = await response.json();
+    if (!Array.isArray(rows) || rows.length !== 1) throw new Error('Shared ship record missing');
+    return rows[0];
+  }
   async function fetchRemote(options={}) {
-    if (!token || saving) return;
-    if (dirty && !options.force) return;
+    if (saving) {queuedRefresh=true;return;}
+    if (refreshing) {queuedRefresh=true;return;}
+    refreshing=true;
     try {
       const data = await getServerRecord();
       const rev = Number(data.revision);
       if (!Number.isSafeInteger(rev)) throw new Error('Unexpected shared revision');
       if (revision !== null && rev === revision && !options.force) return;
-      if (options.manual && dirty) {setConflict('This browser has unsaved changes');return;}
-      if (!options.force && isEditing()) return;
+      // Never discard a crew member's unsaved edits because another update arrived.
+      if (dirty) {
+        if (revision !== null && rev !== revision) setConflict('The live ship record changed during your edit');
+        return;
+      }
+      if (token && !options.force && isEditing()) {queuedRefresh=true;return;}
       if (!normalizeDoc(data.document)) {
-        revision=rev; syncedDoc=null;ready=false;dirty=false;
-        display('Shared record not initialized','warn');
+        revision=rev;syncedDoc=null;ready=false;dirty=false;
+        display(token?'Shared record not initialized · Admin can create it':'Public view · waiting for crew to initialize','warn');
         setButtons();
         return;
       }
@@ -121,10 +170,18 @@
       revision=rev;
       syncedDoc=clone(data.document);
       ready=true;dirty=false;blocked=false;
-      display('Shared · synced '+new Date(data.updated_at).toLocaleTimeString(),'success');
+      const clock = new Date(data.updated_at).toLocaleTimeString();
+      display(token?'Live · synced '+clock:'Live public view · updated '+clock,'success');
       setButtons();
     } catch (err) {
-      display('Shared record unavailable: '+safeError(err),'error');
+      display('Unable to load current ship status: '+safeError(err),'error');
+    } finally {
+      refreshing=false;
+      if (queuedRefresh && !dirty && !saving) {
+        queuedRefresh=false;
+        // Coalesce bursts of Realtime messages into one additional request.
+        setTimeout(()=>{void fetchRemote();},400);
+      }
     }
   }
   function setConflict(message) {
@@ -178,32 +235,60 @@
     stopWatch();
     const every=Math.max(3000,Number(cfg.pollIntervalMs)||6000);
     pollingId=setInterval(async ()=> {
-      if (!token || blocked || saving) return;
-      if (!ready) {if(revision!==null) await fetchRemote();return;}
-      if (dirty) {await pushChanges();return;}
+      if (saving || refreshing || blocked) return;
+      if (dirty && token) {await pushChanges();return;}
       if (document.visibilityState !== 'visible') return;
-      if (Date.now()-lastPollAt<every*.6) return;
-      lastPollAt=Date.now();await fetchRemote();
+      if (Date.now()-lastPollAt<every*.65) return;
+      lastPollAt=Date.now();
+      await fetchRemote();
     },every);
   }
+  function subscribeRealtime() {
+    if (!realtime) {
+      if (!token) display('Public view · auto-checking every 6 seconds','warn');
+      return;
+    }
+    if (realtimeChannel) return;
+    realtimeChannel = realtime.channel('tempest-mk3-live-ship')
+      .on('postgres_changes',{
+        event:'UPDATE',schema:'public',table:'tempest_ship_state',filter:'id=eq.1'
+      },payload=>{
+        const incoming=Number(payload?.new?.revision);
+        if (Number.isSafeInteger(incoming) && revision!==null && incoming<=revision) return;
+        // The authoritative document comes from the read API, not the event payload.
+        if (dirty && !saving) {
+          setConflict('The live ship record changed while you were editing');
+          return;
+        }
+        if (saving) {queuedRefresh=true;return;}
+        void fetchRemote();
+      })
+      .subscribe(status=>{
+        liveSubscribed=status==='SUBSCRIBED';
+        if (status==='SUBSCRIBED' && !dirty && ready)
+          display(token?'Live synchronization connected':'Live public viewing connected','success');
+        if ((status==='CHANNEL_ERROR'||status==='TIMED_OUT') && !dirty)
+          display('Live connection interrupted · automatic refresh continues','warn');
+      });
+  }
   function clearSession() {
-    stopWatch();clearTimeout(debounceId);
+    clearTimeout(debounceId);
     token=null;profile=null;ready=false;revision=null;syncedDoc=null;
     dirty=false;saving=false;blocked=false;
     try {localStorage.removeItem(TOKEN_KEY);}catch(_){}
     setButtons();
+    void fetchRemote({force:true});
   }
   async function startSession(nextToken,knownProfile=null) {
-    stopWatch();
     token=nextToken;
     profile=knownProfile;
     ready=false;revision=null;syncedDoc=null;dirty=false;saving=false;blocked=false;
     setButtons();
-    if (!token) {display('Local save · sign in to share','warn');return;}
+    if (!token) {display('Public live view · sign in to edit','success');return;}
     display('Checking crew access…','warn');
     try {
       if (!profile) profile=await request('whoami',{token});
-      setButtons();await fetchRemote({force:true});watchShared();
+      setButtons();await fetchRemote({force:true});
     } catch(err) {
       clearSession();display('Sign-in needed: '+safeError(err),'warn');
     }
@@ -231,7 +316,7 @@
   $('cloudSignOut').addEventListener('click',async ()=> {
     if (dirty && !confirm('Unsaved local changes remain. Sign out anyway?')) return;
     const oldToken=token;
-    clearSession();display('Signed out · local save only','warn');
+    clearSession();display('Signed out · public live view','success');
     if (oldToken) {try{await request('logout',{token:oldToken});}catch(_){}}
   });
   $('cloudRefresh').addEventListener('click',async ()=> {
@@ -242,9 +327,18 @@
   $('cloudUseShared').addEventListener('click',()=>void resolveConflict('reload'));
   $('cloudKeepMine').addEventListener('click',()=>void resolveConflict('overwrite'));
   document.addEventListener('visibilitychange',()=> {
-    if (document.visibilityState==='visible'&&ready&&!dirty&&!saving) void fetchRemote();
+    if (document.visibilityState==='visible'&&!dirty&&!saving) void fetchRemote();
   });
+  // Make newly rendered crew rows and module controls read-only for guests.
+  const readonlyObserver = new MutationObserver(()=>applyReadOnlyMode());
+  const root=document.querySelector('main.main');
+  if(root) readonlyObserver.observe(root,{subtree:true,childList:true});
+  watchShared();
+  subscribeRealtime();
   const stored=(()=>{try{return localStorage.getItem(TOKEN_KEY);}catch(_){return null;}})();
   if(stored) void startSession(stored);
-  else display('Local save · enter your crew username and password','warn');
+  else {
+    display('Public live view · sign in to edit','success');
+    void fetchRemote({force:true});
+  }
 })();
