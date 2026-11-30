@@ -216,6 +216,10 @@
       display('Saved locally · group sync failed: '+safeError(err),'error');
     } finally {
       saving=false;
+      if (queuedRefresh && !dirty && !blocked) {
+        queuedRefresh=false;
+        void fetchRemote();
+      }
       if (dirty && !blocked && token) {clearTimeout(debounceId);debounceId=setTimeout(()=>{void pushChanges();},3500);}
     }
   }
