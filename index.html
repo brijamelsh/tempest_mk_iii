@@ -364,6 +364,15 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}a{color:inherit}
 .cloud-login input[type=password]{max-width:190px}
 .cloud-session .cloud-user{font-weight:750;color:#f1d6a0}
 @media(max-width:740px){.cloud-login input,.cloud-login input[type=password]{max-width:none}}
+
+/* Keep public spectators focused on reading, not unavailable actions */
+body.tempest-viewer #ship button:disabled,
+body.tempest-viewer #modules button:disabled,
+body.tempest-viewer #crew button:disabled,
+body.tempest-viewer #log button:disabled,
+body.tempest-viewer #supplies button:disabled {opacity:.5;cursor:not-allowed}
+body.tempest-viewer #crew .crew-expand:not(:disabled),
+body.tempest-viewer #crew .crew-sort-head:not(:disabled) {opacity:1}
 </style>
 </head>
 <body>
@@ -380,7 +389,7 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}a{color:inherit}
 <section class="cloud-strip no-print" id="cloudStrip" aria-label="Shared campaign synchronization">
   <div class="cloud-intro">
     <span class="cloud-orb" aria-hidden="true">◉</span>
-    <div><strong>Shared Expedition Record</strong><span id="cloudStatus" data-tone="warn" role="status" aria-live="polite">Preparing group synchronization…</span></div>
+    <div><strong>Shared Expedition Record</strong><span id="cloudStatus" data-tone="warn" role="status" aria-live="polite">Connecting to live ship updates…</span></div>
   </div>
   <form class="cloud-login" id="cloudLoginForm"><span id="cloudSignIn"><label class="sr-only" for="cloudUsername">Crew username</label><input type="text" id="cloudUsername" autocomplete="username" spellcheck="false" placeholder="Username" maxlength="32" required /><label class="sr-only" for="cloudPassword">Password</label><input type="password" id="cloudPassword" autocomplete="current-password" placeholder="Password" required /><button class="btn gold" type="submit">Sign in</button></span></form>
   <div class="cloud-session" id="cloudSessionButtons" hidden>
@@ -400,14 +409,14 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}a{color:inherit}
 
 <main class="main">
 <section class="sheet" id="overview"><div class="mast"><div class="ship-art"><small>Experimental resonance airship / No sails or balloons</small><strong>The Tempest Mk III</strong></div><div class="ship-brief"><span class="eyebrow">Ship registration</span><h2>Expeditionary Vessel</h2><p>A converted wooden sailing-ship hull held aloft by a resonance Stabilizer anchored to a Myrline. Rudders and side-mounted thrust vectoring govern maneuvering and descent.</p><div class="meta"><span class="chip">Owners: Albrecht &amp; Edric Von Brim</span><span class="chip myr">Myrline-powered prototype</span><span class="chip">Destination: Myntalys</span><span class="chip" id="overviewCrewCount">36 listed aboard</span></div><div class="alert">Flight trials remain essential: Myrline-powered flight is new, and nobody aboard has prior experience operating this form of airship.</div></div></div></section>
-<section class="sheet" id="ship"><div class="sheetheader"><div><span class="eyebrow">Hull &amp; crew resilience</span><h2>Ship Condition</h2><p>Use the +/- controls or enter the current value. Changes are backed up locally and shared when signed in.</p></div><span class="chip">Base AC 15 · Hull maximum 150</span></div><div class="sheetbody"><div class="metrics" id="shipMetrics"></div><p class="fine" style="margin-top:14px">Stability and morale track current points out of 3; they are not permanently increased by the installed modules. The Repair Manifold consumes repair supplies when activated. Crew injuries are tracked as conditions, not hit points.</p></div></section>
+<section class="sheet" id="ship"><div class="sheetheader"><div><span class="eyebrow">Hull &amp; crew resilience</span><h2>Ship Condition</h2><p>Live ship values update automatically for all visitors. Sign in to make changes.</p></div><span class="chip">Base AC 15 · Hull maximum 150</span></div><div class="sheetbody"><div class="metrics" id="shipMetrics"></div><p class="fine" style="margin-top:14px">Stability and morale track current points out of 3; they are not permanently increased by the installed modules. The Repair Manifold consumes repair supplies when activated. Crew injuries are tracked as conditions, not hit points.</p></div></section>
 <section class="sheet" id="modules"><div class="sheetheader"><div><span class="eyebrow">Installed fitting · 13 tokens total</span><h2>Active Systems &amp; Modules</h2><p>Tick each use as it is spent. Hull damage and supply stock persist until changed.</p></div><div class="module-header-actions no-print"><button type="button" class="btn" id="resetEncounter">↻ New Encounter</button><button type="button" class="btn" id="newLeg">↻ New Travel Leg</button></div></div><div class="sheetbody"><div class="grid2" id="moduleList"></div><p class="fine" style="margin:12px 0 0">The checkboxes record each module use. New Encounter resets Shieldwake, Myrflow, and Repair Manifold uses; New Travel Leg resets the Observatory. Neither reset restores Hull HP or supplies.</p>
 <section class="compact-supplies" id="supplies" aria-labelledby="suppliesTitle">
  <div class="compact-supplies-head"><div><span class="eyebrow">Expedition stores</span><h3 id="suppliesTitle">Supplies &amp; Resources</h3><p>Stock stays unchanged when an encounter or travel leg resets.</p></div><button type="button" class="btn gold no-print" id="addResource">+ Add Resource</button></div>
  <div class="resources" id="resourceList"></div>
  <p class="resources-note">Blank quantity = not inventoried, not zero. Repair supplies begin at six and are spent by the Manifold.</p>
 </section></div></section>
-<section class="sheet" id="crew"><div class="sheetheader"><div><span class="eyebrow">Crew record / Workbook columns A–C</span><h2>Crew Manifest</h2><p>Read-only watch roster at a glance. Open <strong>Details</strong> to edit names, duties, conditions, availability, morale, and notes.</p></div><span class="chip">Lift Lions: independent safety oversight</span></div><div class="sheetbody"><div class="crew-summary" id="crewSummary"></div>
+<section class="sheet" id="crew"><div class="sheetheader"><div><span class="eyebrow">Crew record / Workbook columns A–C</span><h2>Crew Manifest</h2><p>Live roster. Visitors may inspect details, search, and sort; signed-in crew can update duties, conditions, availability, morale, and notes.</p></div><span class="chip">Lift Lions: independent safety oversight</span></div><div class="sheetbody"><div class="crew-summary" id="crewSummary"></div>
 <div class="filters no-print"><div class="field"><label for="crewSearch">Find a crew member or duty</label><input id="crewSearch" placeholder="Search by name, title, team..." /></div><div class="field"><label for="teamFilter">Team / Station</label><select id="teamFilter"></select></div><div class="field"><label for="statusFilter">Condition or availability</label><select id="statusFilter"><option value="all">All conditions</option><option value="concern">Needs attention</option><option value="available">Available / on duty</option><option value="unconfirmed">Unconfirmed</option></select></div></div>
 <div class="crew-sort-toolbar no-print" aria-label="Crew manifest sorting">
   <label for="crewSortField">Sort by <select id="crewSortField" aria-label="Sort crew by">
@@ -424,9 +433,9 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}a{color:inherit}
    </label>
    <span id="pairRestore" class="pair-restore"></span>
    <button type="button" class="btn gold" id="addCrew">+ Add Crew Member</button>
- </div></div><div class="manifest-legend" aria-label="Crew manifest symbols"><span><b class="legend-icon party">✦</b> Party</span><span><b class="legend-icon grimholt">◈</b> Grimholt</span><span><b class="legend-icon">⚑</b> Station</span><span><b class="legend-icon">♥</b> Condition</span><span><b class="legend-icon">✓</b> Availability</span><span><b class="legend-icon">◆</b> Morale</span><small>Focus or hover on a symbol to see its meaning.</small></div><div class="crew-list" id="crewList"></div><p class="fine" style="margin-top:13px">The four colored symbols show team, condition, availability and morale separately. Select the <strong>✎</strong> icon for all editable fields and notes. Crew changes are saved in this browser. Crew conditions are observations, not individual hit points.</p></div></section>
+ </div></div><div class="manifest-legend" aria-label="Crew manifest symbols"><span><b class="legend-icon party">✦</b> Party</span><span><b class="legend-icon grimholt">◈</b> Grimholt</span><span><b class="legend-icon">⚑</b> Station</span><span><b class="legend-icon">♥</b> Condition</span><span><b class="legend-icon">✓</b> Availability</span><span><b class="legend-icon">◆</b> Morale</span><small>Focus or hover on a symbol to see its meaning.</small></div><div class="crew-list" id="crewList"></div><p class="fine" style="margin-top:13px">The four colored symbols show team, condition, availability and morale separately. Select the <strong>✎</strong> icon for all editable fields and notes. Crew changes synchronize automatically across visitors. Crew conditions are observations, not individual hit points.</p></div></section>
 
-<section class="sheet" id="log"><div class="sheetheader"><div><span class="eyebrow">Memory of the voyage</span><h2>Captain's Log &amp; Observations</h2><p>Record repairs, route discoveries, crew incidents, inventory changes, and Rift observations.</p></div><button type="button" class="btn danger no-print" id="resetData">Reset Sheet</button></div><div class="sheetbody"><form id="logForm" class="logform"><select id="logType" aria-label="Entry type"><option>Observation</option><option>Repair</option><option>Damage</option><option>Supplies</option><option>Morale</option><option>Crew</option><option>Navigation</option><option>Myrline anomaly</option></select><textarea required id="logNote" placeholder="What happened? Which watch observed it?" aria-label="Voyage log entry"></textarea><button type="submit" class="btn gold">Add Entry</button></form><div id="logEvents" class="events"></div><p class="fine" style="margin-top:13px">This sheet is stored in this browser, not automatically synchronized between devices. Use Export Save and Import Save when transferring or backing up the ship's record.</p></div></section>
+<section class="sheet" id="log"><div class="sheetheader"><div><span class="eyebrow">Memory of the voyage</span><h2>Captain's Log &amp; Observations</h2><p>Record repairs, route discoveries, crew incidents, inventory changes, and Rift observations.</p></div><button type="button" class="btn danger no-print" id="resetData">Reset Sheet</button></div><div class="sheetbody"><form id="logForm" class="logform"><select id="logType" aria-label="Entry type"><option>Observation</option><option>Repair</option><option>Damage</option><option>Supplies</option><option>Morale</option><option>Crew</option><option>Navigation</option><option>Myrline anomaly</option></select><textarea required id="logNote" placeholder="What happened? Which watch observed it?" aria-label="Voyage log entry"></textarea><button type="submit" class="btn gold">Add Entry</button></form><div id="logEvents" class="events"></div><p class="fine" style="margin-top:13px">This live record synchronizes across devices automatically. Export Save remains available as a backup.</p></div></section>
 </main></div><dialog id="addCrewDialog" class="crew-dialog" aria-labelledby="addCrewTitle">
   <form id="newCrewForm" class="crew-dialog-form">
     <header><div><span class="eyebrow">Personnel registry</span><h2 id="addCrewTitle">Add Crew Member</h2></div><button type="button" class="dialog-close" id="closeCrewDialog" aria-label="Close">×</button></header>
@@ -827,6 +836,7 @@ window.TempestApp = {
 };
 </script>
 
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.95.0/dist/umd/supabase.min.js" defer></script>
 <script src="cloud-config.js" defer></script>
 <script src="cloud-sync.js" defer></script>
 </body>
