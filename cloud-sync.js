@@ -13,6 +13,8 @@
   const initializeButton = $('cloudInitialize');
   const conflictBox = $('cloudConflict');
   const cloudEmail = $('cloudEmail');
+  const cloudPassword = $('cloudPassword');
+  let profile = null;
   const authText = $('cloudAuthText');
   const safeError = err => String(err?.message || err || 'Unknown error').slice(0, 240);
   const client = configured && window.supabase?.createClient
@@ -49,8 +51,9 @@
   function setButtons() {
     signIn.hidden = !!session || !client;
     sessionButtons.hidden = !session;
-    $('cloudUser').textContent = session?.user?.email || '';
-    initializeButton.hidden = !(session && !ready && revision !== null && syncedDoc === null);
+    $('cloudUser').textContent = profile ? (profile.username + ' · ' + profile.crew_role) : (session?.user?.email || '');
+    $('cloudKeepMine').hidden = profile?.crew_role !== 'Admin';
+    initializeButton.hidden = !(session && profile?.crew_role === 'Admin' && !ready && revision !== null && syncedDoc === null);
     conflictBox.hidden = !blocked;
   }
   function isEditing() {
@@ -227,6 +230,7 @@
     const seq = ++authSequence;
     stopWatch();
     session = nextSession || null;
+    profile = null;
     ready = false;
     revision = null;
     syncedDoc = null;
@@ -242,9 +246,13 @@
       if (error) throw error;
       if (data !== true) {
         display('Not on crew allowlist · ask organizer', 'error');
-        $('cloudUser').textContent = session.user.email || '';
+        $('cloudUser').textContent = 'Account not approved';
         return;
       }
+      const profileResult = await client.from('tempest_allowed_emails').select('username,crew_role').eq('email',session.user.email.toLowerCase()).single();
+      if (profileResult.error) throw profileResult.error;
+      profile = profileResult.data;
+      setButtons();
       await fetchRemote({force:true});
       if (seq !== authSequence) return;
       watchShared();
@@ -269,15 +277,46 @@
   setButtons();
   $('cloudLoginForm').addEventListener('submit', async (e) => {
     e.preventDefault();
-    const email = cloudEmail.value.trim();
-    if (!email) return;
-    display('Sending sign-in link…', 'warn');
-    const {error} = await client.auth.signInWithOtp({
-      email,
-      options: { emailRedirectTo: window.location.origin + window.location.pathname }
+    const username = cloudEmail.value.trim();
+    const password = cloudPassword.value;
+    if (!/^[A-Za-z][A-Za-z0-9_-]{1,31}$/.test(username)) {
+      display('Enter a valid crew username', 'error');
+      return;
+    }
+    display('Signing in…', 'warn');
+    const {error} = await client.auth.signInWithPassword({
+      email: username.toLowerCase() + '@tempest.invalid', password
     });
-    if (error) display('Sign-in error: ' + safeError(error), 'error');
-    else display('Check your email for the sign-in link', 'success');
+    cloudPassword.value = '';
+    if (error) display('Invalid login or account not yet active', 'error');
+    else display('Signed in · loading group record…', 'success');
+  });
+  const passDialog = $('cloudPasswordDialog');
+  $('cloudChangePassword').addEventListener('click', () => {
+    $('cloudNewPassword').value = '';
+    $('cloudConfirmPassword').value = '';
+    $('cloudPassFeedback').textContent = '';
+    passDialog.showModal();
+  });
+  $('cloudCancelPassword').addEventListener('click', () => passDialog.close());
+  $('cloudPasswordForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const first = $('cloudNewPassword').value;
+    const second = $('cloudConfirmPassword').value;
+    if (first.length < 12 || first !== second) {
+      $('cloudPassFeedback').textContent = 'Enter matching passwords of at least 12 characters.';
+      return;
+    }
+    $('cloudPassFeedback').textContent = 'Updating…';
+    const {error} = await client.auth.updateUser({password:first});
+    if (error) {
+      $('cloudPassFeedback').textContent = safeError(error);
+      return;
+    }
+    $('cloudNewPassword').value = '';
+    $('cloudConfirmPassword').value = '';
+    passDialog.close();
+    display('Password updated', 'success');
   });
   $('cloudSignOut').addEventListener('click', async () => {
     if (dirty && !confirm('There are unsynced local edits. Sign out anyway?')) return;
